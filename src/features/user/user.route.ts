@@ -194,14 +194,18 @@ userRouter.get(
  *         description: Unauthorized
  *       404:
  *         description: User not found
+ *       409:
+ *         description: Email already in use
  */
 userRouter.put(
   "/",
   [
     middlewares.isAuthenticatedHandler,
     body(FORM_FIELDS.EMAIL)
+      .trim()
       .isEmail()
       .withMessage(`${FORM_FIELDS.EMAIL} must be valid`)
+      .bail()
       .normalizeEmail(),
     body(FORM_FIELDS.PASSWORD)
       .optional()

@@ -76,15 +76,17 @@ authRouter.post(
   "/sign-up",
   [
     body(FORM_FIELDS.EMAIL)
+      .trim()
       .isEmail()
       .withMessage(`${FORM_FIELDS.EMAIL} must be a valid email`)
+      .bail()
+      .normalizeEmail()
       .custom(async (value) => {
         const existingUser = await UserModel.findOne({ email: value });
         if (existingUser) {
           return Promise.reject("Email already in use");
         }
-      })
-      .normalizeEmail(),
+      }),
     body(FORM_FIELDS.PASSWORD)
       .trim()
       .isLength({ min: PASSWORD_MIN_LENGTH })
@@ -168,7 +170,12 @@ authRouter.post(
 authRouter.post(
   "/sign-in",
   [
-    body(FORM_FIELDS.EMAIL).isEmail().withMessage("Email must be valid"),
+    body(FORM_FIELDS.EMAIL)
+      .trim()
+      .isEmail()
+      .withMessage("Email must be valid")
+      .bail()
+      .normalizeEmail(),
     body(FORM_FIELDS.PASSWORD)
       .trim()
       .isLength({ min: PASSWORD_MIN_LENGTH })

@@ -2,6 +2,7 @@ import type { RequestHandler } from "express";
 import { status } from "http-status";
 import { compare } from "bcrypt";
 import { UserModel } from "../user";
+import { emailInUseError, isDuplicateEmailError } from "../user/user-email";
 import { HttpError, type ApiResponse, type User } from "@/types";
 import { errorHelper, passwordHelper, tokenHelper } from "@/helpers";
 
@@ -50,6 +51,9 @@ const signUp: RequestHandler<
 
     return res.status(status.CREATED).json(response);
   } catch (err) {
+    if (isDuplicateEmailError(err)) {
+      return next(emailInUseError(status.BAD_REQUEST, email));
+    }
     next(errorHelper.createServerError(err as HttpError));
   }
 };

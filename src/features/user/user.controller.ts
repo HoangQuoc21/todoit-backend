@@ -1,6 +1,7 @@
 import type { RequestHandler } from "express";
 import { status } from "http-status";
 import { UserModel } from "./user.model";
+import { emailInUseError, isDuplicateEmailError } from "./user-email";
 import { type ApiResponse, HttpError, type User } from "@/types";
 import { errorHelper, tokenHelper, passwordHelper } from "@/helpers";
 import { cloudinaryService } from "@/services";
@@ -62,37 +63,28 @@ const editUser: RequestHandler<
       throw error;
     }
 
+    if (
+      email !== user.email &&
+      (await UserModel.exists({ email, _id: { $ne: user._id } }))
+    ) {
+      throw emailInUseError(status.CONFLICT, email);
+    }
+
+    const oldImageUrl = user.imageUrl;
     user.email = email;
     user.name = name;
-    if (password && password !== user.password) {
+    user.imageUrl = imageUrl ?? null;
+    if (password) {
       user.password = await passwordHelper.hashPassword(password);
-    }
-    if (imageUrl) {
-      if (imageUrl !== user.imageUrl) {
-        const oldImageUrl = user.imageUrl;
-        if (oldImageUrl) {
-          cloudinaryService
-            .deleteImage(oldImageUrl)
-            .then((result) => {
-              console.log(
-                "\b --> user.controller.ts:111 --> editUser --> result:",
-                result,
-              );
-            })
-            .catch((err) => {
-              console.error(
-                "\b --> user.controller.ts:113 --> editUser --> error:",
-                err,
-              );
-            });
-        }
-      }
-      user.imageUrl = imageUrl;
-    } else {
-      user.imageUrl = null;
     }
 
     await user.save();
+
+    if (oldImageUrl && imageUrl && imageUrl !== oldImageUrl) {
+      void cloudinaryService.deleteImage(oldImageUrl).catch((error) => {
+        console.error("--> Failed to delete the previous avatar", error);
+      });
+    }
 
     const response: ApiResponse<User> = {
       success: true,
@@ -110,6 +102,9 @@ const editUser: RequestHandler<
 
     return res.status(status.OK).json(response);
   } catch (err) {
+    if (isDuplicateEmailError(err)) {
+      return next(emailInUseError(status.CONFLICT, email));
+    }
     next(errorHelper.createServerError(err as HttpError));
   }
 };

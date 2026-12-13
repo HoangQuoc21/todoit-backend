@@ -28,4 +28,13 @@ const UserSchema = new Schema({
   },
 });
 
+UserSchema.index(
+  { email: 1 },
+  {
+    name: "unique_user_email",
+    unique: true,
+    partialFilterExpression: { email: { $type: "string" } },
+  },
+);
+
 export const UserModel = model(SCHEMA_NAME.USER, UserSchema);

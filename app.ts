@@ -7,6 +7,8 @@ import swaggerUi from "swagger-ui-express";
 
 import { swaggerService, cloudinaryService } from "./src/services";
 import { middlewares } from "./src/middlewares";
+import { isDuplicateKeyError } from "./src/features/user/user-email";
+import { UserModel } from "./src/features/user/user.model";
 import {
   authRouter,
   categoryRouter,
@@ -55,6 +57,7 @@ try {
       password: process.env.MONGO_INITDB_ROOT_PASSWORD,
     },
   });
+  await UserModel.init();
   console.log(`--> Connected to MongoDB database: ${DATABASE_NAME}`);
   app.listen(BE_PORT, () => {
     console.log(`--> Todoit server is running on http://localhost:${BE_PORT}`);
@@ -63,5 +66,13 @@ try {
     );
   });
 } catch (err) {
-  console.error("--> Failed to connect to MongoDB", err);
+  if (isDuplicateKeyError(err)) {
+    console.error(
+      "--> Cannot create the unique user email index: duplicate emails exist.",
+    );
+  } else {
+    console.error("--> Failed to start Todoit backend", err);
+  }
+  await mongoose.disconnect();
+  process.exitCode = 1;
 }
