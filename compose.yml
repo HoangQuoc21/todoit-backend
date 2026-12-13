@@ -31,8 +31,8 @@ services:
       # Binding to 127.0.0.1 restricts access to the local machine / reverse proxy only (security best practice).
       - "127.0.0.1:${BE_PORT}:${BE_PORT}" # Getting the actual exposed port from .env file
     depends_on:
-      mongodb-init:
-        condition: service_completed_successfully
+      mongodb:
+        condition: service_healthy
     deploy:
       resources:
         limits:
@@ -70,22 +70,24 @@ services:
       - mongo_data:/data/db
       - mongo_keys:/data/configdb
       - ./docker/mongo-entrypoint.sh:/opt/todoit/mongo-entrypoint.sh:ro
+      - ./docker/mongo-init.sh:/opt/todoit/mongo-init.sh:ro
 
       # Mount optional init scripts (.js / .sh). Runs only ONCE on first container creation (when /data/db is empty).
       # Mount as read-only (:ro) for security. Comment this out or leave folder empty if no init scripts are needed.
       - ./docker-entrypoint-initdb.d:/docker-entrypoint-initdb.d:ro
 
-  mongodb-init:
-    image: mongo:7.0
-    depends_on:
-      mongodb:
-        condition: service_started
-    environment:
-      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:?Variable MONGO_INITDB_ROOT_USERNAME is missing or empty in .env}
-      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:?Variable MONGO_INITDB_ROOT_PASSWORD is missing or empty in .env}
-    volumes:
-      - ./docker/mongo-init.sh:/opt/todoit/mongo-init.sh:ro
-    entrypoint: ["bash", "/opt/todoit/mongo-init.sh"]
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - mongodb://127.0.0.1:27017/admin?directConnection=true&serverSelectionTimeoutMS=1000
+        - --quiet
+        - --eval
+        - 'const server = db.hello(); quit(server.setName === "rs0" && server.isWritablePrimary ? 0 : 1)'
+      interval: 2s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
 
 volumes:
   # Local persistent volume definition scoped automatically by Docker Compose project name

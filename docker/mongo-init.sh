@@ -33,4 +33,3 @@ mongo '
     if (!result.ok) throw new Error(result.errmsg)
   }
 '
-wait_for_mongo 'if (!db.hello().isWritablePrimary || db.hello().setName !== "rs0") quit(1)'

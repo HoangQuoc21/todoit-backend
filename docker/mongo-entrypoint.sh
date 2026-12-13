@@ -10,4 +10,8 @@ fi
 
 chown mongodb:mongodb "$keyfile"
 chmod 400 "$keyfile"
+
+# Use the Docker hostname so initialization waits for the final mongod, which
+# accepts network connections after the image finishes seeding the database.
+bash /opt/todoit/mongo-init.sh &
 exec docker-entrypoint.sh mongod --replSet rs0 --keyFile "$keyfile" --bind_ip_all

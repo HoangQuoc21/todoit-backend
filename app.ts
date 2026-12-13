@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import dotenv from "dotenv";
 import express from "express";
 import bodyParser from "body-parser";
@@ -23,8 +24,8 @@ cloudinaryService.config();
 
 const BE_PORT = process.env.BE_PORT;
 const MONGO_HOST = process.env.MONGO_HOST || "127.0.0.1";
-const MONGODB_URI = `mongodb://${MONGO_HOST}:27017/?replicaSet=rs0&directConnection=true`;
 const DATABASE_NAME = process.env.MONGO_INITDB_DATABASE;
+const MONGODB_URI = `mongodb://${MONGO_HOST}:27017/${encodeURIComponent(DATABASE_NAME ?? "")}?replicaSet=rs0&directConnection=true`;
 
 const app = express();
 
@@ -48,15 +49,37 @@ app.use("/user", userRouter);
 app.use(middlewares.notFoundHandler);
 app.use(middlewares.errorHandler);
 
-try {
-  await mongoose.connect(MONGODB_URI, {
-    dbName: DATABASE_NAME,
+async function connectToPrimary() {
+  const client = new mongoose.mongo.MongoClient(MONGODB_URI, {
     authSource: "admin",
     auth: {
       username: process.env.MONGO_INITDB_ROOT_USERNAME,
       password: process.env.MONGO_INITDB_ROOT_PASSWORD,
     },
   });
+
+  try {
+    await client.connect();
+    const admin = client.db("admin");
+    const deadline = Date.now() + 30_000;
+    do {
+      const server = await admin.command({ hello: 1 });
+      if (server.setName === "rs0" && server.isWritablePrimary) {
+        mongoose.connection.setClient(client);
+        return;
+      }
+      await delay(1_000);
+    } while (Date.now() < deadline);
+
+    throw new Error("MongoDB replica set rs0 has no writable primary.");
+  } catch (error) {
+    await client.close();
+    throw error;
+  }
+}
+
+try {
+  await connectToPrimary();
   await UserModel.init();
   console.log(`--> Connected to MongoDB database: ${DATABASE_NAME}`);
   app.listen(BE_PORT, () => {

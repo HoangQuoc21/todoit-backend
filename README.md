@@ -100,8 +100,7 @@ bun install
 #### Recommended Local Dev Workflow (Fast iteration)
 1. Start the single-node MongoDB replica set and wait for initialization:
    ```bash
-   docker compose up -d mongodb-init
-   docker compose wait mongodb-init
+   docker compose up -d --wait mongodb
    ```
 2. Start the backend in development mode with hot-reloading:
    ```bash
@@ -115,8 +114,8 @@ docker compose up -d --build
 ```
 
 MongoDB stores its data and replica set key in named volumes. On a fresh
-setup, the bundled init script seeds the public categories. The backend
-container waits for the replica set to elect its primary before starting.
+setup, the bundled scripts seed the public categories and initialize the
+replica set. Both startup commands wait for a writable primary.
 
 The backend listens on `BE_PORT`, and the interactive API documentation is
 available at `/api-docs`.
