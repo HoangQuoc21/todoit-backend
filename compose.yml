@@ -68,6 +68,10 @@ services:
       # Persistent named volume storing the actual MongoDB database files
       - mongo_data:/data/db
 
+      # Mount optional init scripts (.js / .sh). Runs only ONCE on first container creation (when /data/db is empty).
+      # Mount as read-only (:ro) for security. Comment this out or leave folder empty if no init scripts are needed.
+      - ./docker-entrypoint-initdb.d:/docker-entrypoint-initdb.d:ro
+
     # Healthcheck allows dependent services (e.g. backend apps) to wait until MongoDB is truly ready
     healthcheck:
       test: [
