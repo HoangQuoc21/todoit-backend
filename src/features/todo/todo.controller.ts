@@ -10,10 +10,49 @@ import { status } from "http-status";
 import { errorHelper, tokenHelper } from "@/helpers";
 import { FORM_FIELDS, PAGINATION } from "@/constants";
 import { TodoModel } from "./todo.model";
-import mongoose, { type ClientSession } from "mongoose";
-import { lockCategoryForReference } from "../category/category.model";
+import mongoose, {
+  type ClientSession,
+  type InferSchemaType,
+  type Types,
+} from "mongoose";
+import {
+  lockCategoryForReference,
+  type CategoryModel,
+} from "../category/category.model";
 import { lockUserForReference } from "../user/user.model";
 import { cloudinaryService } from "@/services/cloudinary";
+
+type PopulatedCategory = InferSchemaType<typeof CategoryModel.schema> & {
+  _id: Types.ObjectId;
+};
+
+type TodoWithCategory = {
+  categoryId?: PopulatedCategory | null;
+};
+
+function toTodo(
+  todo: Omit<InferSchemaType<typeof TodoModel.schema>, "categoryId"> &
+    TodoWithCategory & { _id: Types.ObjectId },
+  userId: string,
+): Todo {
+  const category = todo.categoryId;
+  return {
+    id: todo._id.toString(),
+    title: todo.title,
+    content: todo.content || null,
+    imageUrl: todo.imageUrl || null,
+    dueDate: todo.dueDate ?? null,
+    isCompleted: todo.isCompleted,
+    category: category
+      ? {
+          id: category._id.toString(),
+          name: category.name,
+          isPublic: category.isPublic,
+          isOwner: category.creatorId.toString() === userId,
+        }
+      : null,
+  };
+}
 
 async function requireCategory(id: string, session: ClientSession) {
   if (!(await lockCategoryForReference(id, session))) {
@@ -57,32 +96,14 @@ const createTodo: RequestHandler<
         creatorId: new ObjectId(userId),
       });
       await todo.save({ session });
-      if (categoryId) await todo.populate(FORM_FIELDS.CATEGORY_ID);
-      return todo;
+      return todo.populate<TodoWithCategory>(FORM_FIELDS.CATEGORY_ID);
     });
-
-    const populatedCategory = newTodo.categoryId as any;
 
     const response: ApiResponse<Todo> = {
       success: true,
       message: "Todo created successfully",
       errors: null,
-      data: {
-        id: newTodo._id.toString(),
-        title: newTodo.title,
-        content: newTodo.content || null,
-        imageUrl: newTodo.imageUrl || null,
-        dueDate: newTodo.dueDate ?? null,
-        isCompleted: newTodo.isCompleted,
-        category: populatedCategory
-          ? {
-              id: populatedCategory._id.toString(),
-              name: populatedCategory.name,
-              isPublic: populatedCategory.isPublic,
-              isOwner: populatedCategory.creatorId.toString() === userId,
-            }
-          : null,
-      },
+      data: toTodo(newTodo, userId),
     };
 
     return res.status(status.CREATED).json(response);
@@ -111,7 +132,7 @@ const getTodos: RequestHandler = async (
     const totalPages = Math.ceil(totalItems / size);
     const items = await TodoModel.find({
       creatorId: new ObjectId(userId),
-    }).populate(FORM_FIELDS.CATEGORY_ID);
+    }).populate<TodoWithCategory>(FORM_FIELDS.CATEGORY_ID);
 
     const response: ApiResponse<ListResponse<Todo>> = {
       success: true,
@@ -124,25 +145,7 @@ const getTodos: RequestHandler = async (
           totalItems,
           totalPages,
         },
-        items: items.map((todo) => {
-          const populatedCategory = todo.categoryId as any;
-          return {
-            id: todo._id.toString(),
-            title: todo.title,
-            content: todo.content || null,
-            imageUrl: todo.imageUrl || null,
-            dueDate: todo.dueDate ?? null,
-            isCompleted: todo.isCompleted,
-            category: populatedCategory
-              ? {
-                  id: populatedCategory._id.toString(),
-                  name: populatedCategory.name,
-                  isPublic: populatedCategory.isPublic,
-                  isOwner: populatedCategory.creatorId.toString() === userId,
-                }
-              : null,
-          };
-        }),
+        items: items.map((todo) => toTodo(todo, userId)),
       },
     };
 
@@ -162,7 +165,7 @@ const getTodo: RequestHandler<{ id: string }> = async (req, res, next) => {
     const todo = await TodoModel.findOne({
       _id: new ObjectId(todoId),
       creatorId: new ObjectId(userId),
-    }).populate(FORM_FIELDS.CATEGORY_ID);
+    }).populate<TodoWithCategory>(FORM_FIELDS.CATEGORY_ID);
 
     if (!todo) {
       const returnError = new HttpError(
@@ -173,28 +176,11 @@ const getTodo: RequestHandler<{ id: string }> = async (req, res, next) => {
       return next(errorHelper.createServerError(returnError));
     }
 
-    const populatedCategory = todo.categoryId as any;
-
     const response: ApiResponse<Todo> = {
       success: true,
       message: "Todo retrieved successfully",
       errors: null,
-      data: {
-        id: todo._id.toString(),
-        title: todo.title,
-        content: todo.content || null,
-        imageUrl: todo.imageUrl || null,
-        dueDate: todo.dueDate ?? null,
-        isCompleted: todo.isCompleted,
-        category: populatedCategory
-          ? {
-              id: populatedCategory._id.toString(),
-              name: populatedCategory.name,
-              isPublic: populatedCategory.isPublic,
-              isOwner: populatedCategory.creatorId.toString() === userId,
-            }
-          : null,
-      },
+      data: toTodo(todo, userId),
     };
 
     return res.status(status.OK).json(response);
@@ -290,8 +276,10 @@ const editTodo: RequestHandler<
         }
 
         await todo.save({ session });
-        if (todo.categoryId) await todo.populate(FORM_FIELDS.CATEGORY_ID);
-        return { updatedTodo: todo, oldImageUrl };
+        const updatedTodo = await todo.populate<TodoWithCategory>(
+          FORM_FIELDS.CATEGORY_ID,
+        );
+        return { updatedTodo, oldImageUrl };
       },
     );
 
@@ -301,28 +289,11 @@ const editTodo: RequestHandler<
       });
     }
 
-    const populatedCategory = updatedTodo.categoryId as any;
-
     const response: ApiResponse<Todo> = {
       success: true,
       message: "Todo updated successfully",
       errors: null,
-      data: {
-        id: updatedTodo._id.toString(),
-        title: updatedTodo.title,
-        content: updatedTodo.content || null,
-        imageUrl: updatedTodo.imageUrl || null,
-        dueDate: updatedTodo.dueDate ?? null,
-        isCompleted: updatedTodo.isCompleted,
-        category: populatedCategory
-          ? {
-              id: populatedCategory._id.toString(),
-              name: populatedCategory.name,
-              isPublic: populatedCategory.isPublic,
-              isOwner: populatedCategory.creatorId.toString() === userId,
-            }
-          : null,
-      },
+      data: toTodo(updatedTodo, userId),
     };
 
     return res.status(status.OK).json(response);
@@ -358,31 +329,16 @@ const toggleCompleted: RequestHandler<
     }
 
     todo.isCompleted = isCompleted;
-    const updatedTodo = await todo.save();
-    await updatedTodo.populate(FORM_FIELDS.CATEGORY_ID);
-
-    const populatedCategory = updatedTodo.categoryId as any;
+    await todo.save();
+    const updatedTodo = await todo.populate<TodoWithCategory>(
+      FORM_FIELDS.CATEGORY_ID,
+    );
 
     const response: ApiResponse<Todo> = {
       success: true,
       message: "Todo completion status updated successfully",
       errors: null,
-      data: {
-        id: updatedTodo._id.toString(),
-        title: updatedTodo.title,
-        content: updatedTodo.content || null,
-        imageUrl: updatedTodo.imageUrl || null,
-        dueDate: updatedTodo.dueDate ?? null,
-        isCompleted: updatedTodo.isCompleted,
-        category: populatedCategory
-          ? {
-              id: populatedCategory._id.toString(),
-              name: populatedCategory.name,
-              isPublic: populatedCategory.isPublic,
-              isOwner: populatedCategory.creatorId.toString() === userId,
-            }
-          : null,
-      },
+      data: toTodo(updatedTodo, userId),
     };
 
     return res.status(status.OK).json(response);

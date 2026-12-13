@@ -3,7 +3,7 @@
 ```bash
 bun init -y
 
-bun add express cors tsx
+bun add express cors
 
 bun add @types/express @types/cors @types/node typescript -d
 ```
@@ -32,8 +32,8 @@ bun add @types/swagger-jsdoc @types/swagger-ui-express -d
 Run only MongoDB in Docker in the background, and run the backend server in your terminal with hot reload:
 
 ```bash
-# 1. Start MongoDB in Docker (background)
-docker compose up mongodb -d
+# 1. Start MongoDB in Docker and wait for the primary
+docker compose up -d --wait mongodb
 
 # 2. Run backend in terminal with hot reload
 bun install

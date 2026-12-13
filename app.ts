@@ -1,7 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import dotenv from "dotenv";
 import express from "express";
-import bodyParser from "body-parser";
 import mongoose from "mongoose";
 import cors from "cors";
 import swaggerUi from "swagger-ui-express";
@@ -30,8 +29,7 @@ const MONGODB_URI = `mongodb://${MONGO_HOST}:27017/${encodeURIComponent(DATABASE
 const app = express();
 
 app.use(express.json());
-app.use(bodyParser.json());
-app.use(bodyParser.urlencoded({ extended: true }));
+app.use(express.urlencoded({ extended: true }));
 app.use(cors());
 
 app.get("/", middlewares.rootHandler);
