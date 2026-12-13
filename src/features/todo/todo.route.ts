@@ -308,6 +308,7 @@ todoRouter.get(
  *                 description: Todo title (optional)
  *               content:
  *                 type: string
+ *                 nullable: true
  *                 description: Todo content (optional)
  *               imageUrl:
  *                 type: string
@@ -315,9 +316,11 @@ todoRouter.get(
  *                 description: Cloudinary image URL (optional)
  *               dueDate:
  *                 type: number
+ *                 nullable: true
  *                 description: Due date as numeric timestamp (optional)
  *               categoryId:
  *                 type: string
+ *                 nullable: true
  *                 description: MongoDB Category ID (optional)
  *     responses:
  *       200:
@@ -384,13 +387,13 @@ todoRouter.put(
       .optional()
       .notEmpty()
       .withMessage(`${FORM_FIELDS.TITLE} is required`),
-    body(FORM_FIELDS.CONTENT).optional().isString(),
+    body(FORM_FIELDS.CONTENT).optional({ values: "null" }).isString(),
     body(FORM_FIELDS.DUE_DATE)
-      .optional()
+      .optional({ values: "null" })
       .isNumeric()
       .withMessage(`${FORM_FIELDS.DUE_DATE} must be a numeric timestamp`),
     body(FORM_FIELDS.CATEGORY_ID)
-      .optional()
+      .optional({ values: "null" })
       .isMongoId()
       .withMessage("Invalid MongoDB Category ID format"),
   ],

@@ -1,12 +1,12 @@
 const targetDb = process.env.MONGO_INITDB_DATABASE;
 const systemOwnerId = ObjectId("000000000000000000000001");
 const categoryNames = [
-  "Cá nhân",
-  "Công việc",
-  "Học tập",
-  "Sức khỏe",
-  "Mua sắm",
-  "Khác",
+  "Personal",
+  "Work",
+  "Learning",
+  "Health",
+  "Shopping",
+  "Other",
 ];
 
 const target = db.getSiblingDB(targetDb);

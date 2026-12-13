@@ -54,7 +54,7 @@ const createTodo: RequestHandler<
         title: newTodo.title,
         content: newTodo.content || null,
         imageUrl: newTodo.imageUrl || null,
-        dueDate: newTodo.dueDate || null,
+        dueDate: newTodo.dueDate ?? null,
         isCompleted: newTodo.isCompleted,
         category: populatedCategory
           ? {
@@ -113,7 +113,7 @@ const getTodos: RequestHandler = async (
             title: todo.title,
             content: todo.content || null,
             imageUrl: todo.imageUrl || null,
-            dueDate: todo.dueDate || null,
+            dueDate: todo.dueDate ?? null,
             isCompleted: todo.isCompleted,
             category: populatedCategory
               ? {
@@ -166,7 +166,7 @@ const getTodo: RequestHandler<{ id: string }> = async (req, res, next) => {
         title: todo.title,
         content: todo.content || null,
         imageUrl: todo.imageUrl || null,
-        dueDate: todo.dueDate || null,
+        dueDate: todo.dueDate ?? null,
         isCompleted: todo.isCompleted,
         category: populatedCategory
           ? {
@@ -231,11 +231,11 @@ const editTodo: RequestHandler<
   { id: string },
   {},
   {
-    title: string;
-    content?: string;
+    title?: string;
+    content?: string | null;
     imageUrl?: string;
-    dueDate?: number;
-    categoryId?: string;
+    dueDate?: number | null;
+    categoryId?: string | null;
   }
 > = async (req, res, next) => {
   if (errorHelper.handleValidationError(req, next)) return;
@@ -277,8 +277,8 @@ const editTodo: RequestHandler<
       return next(errorHelper.createServerError(returnError));
     }
 
-    updatedTodo.title = title;
-    if (content) updatedTodo.content = content ?? null;
+    if (title !== undefined) updatedTodo.title = title;
+    if (content !== undefined) updatedTodo.content = content;
     if (imageUrl) {
       if (imageUrl !== updatedTodo.imageUrl) {
         const oldImageUrl = updatedTodo.imageUrl;
@@ -304,9 +304,11 @@ const editTodo: RequestHandler<
     } else {
       updatedTodo.imageUrl = null;
     }
-    if (dueDate) updatedTodo.dueDate = dueDate ?? null;
-    if (categoryId)
-      updatedTodo.categoryId = categoryId ? new ObjectId(categoryId) : null;
+    if (dueDate !== undefined) updatedTodo.dueDate = dueDate;
+    if (categoryId !== undefined) {
+      updatedTodo.categoryId =
+        categoryId === null ? null : new ObjectId(categoryId);
+    }
 
     await updatedTodo.save();
 
@@ -325,7 +327,7 @@ const editTodo: RequestHandler<
         title: updatedTodo.title,
         content: updatedTodo.content || null,
         imageUrl: updatedTodo.imageUrl || null,
-        dueDate: updatedTodo.dueDate || null,
+        dueDate: updatedTodo.dueDate ?? null,
         isCompleted: updatedTodo.isCompleted,
         category: populatedCategory
           ? {
@@ -385,7 +387,7 @@ const toggleCompleted: RequestHandler<
         title: updatedTodo.title,
         content: updatedTodo.content || null,
         imageUrl: updatedTodo.imageUrl || null,
-        dueDate: updatedTodo.dueDate || null,
+        dueDate: updatedTodo.dueDate ?? null,
         isCompleted: updatedTodo.isCompleted,
         category: populatedCategory
           ? {
