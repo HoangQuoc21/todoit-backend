@@ -28,11 +28,11 @@ export const tokenHelper = {
       throw new HttpError(status.BAD_REQUEST, "No bearer token provided", null);
     }
 
-    const parts = accessToken.split(".");
-    return {
-      userId: parts[0],
-      accessToken: parts[1],
-    };
+    const [userId, token] = accessToken.split(".");
+    if (!userId || !token) {
+      throw new HttpError(status.UNAUTHORIZED, "Invalid token", null);
+    }
+    return { userId, accessToken: token };
   },
   getTokenFromRequestHeader: (req: Request) => {
     const authHeader = req.headers.authorization;

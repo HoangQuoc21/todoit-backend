@@ -10,8 +10,20 @@ import { status } from "http-status";
 import { errorHelper, tokenHelper } from "@/helpers";
 import { FORM_FIELDS, PAGINATION } from "@/constants";
 import { TodoModel } from "./todo.model";
-import { CategoryModel } from "../category";
+import mongoose, { type ClientSession } from "mongoose";
+import { lockCategoryForReference } from "../category/category.model";
+import { lockUserForReference } from "../user/user.model";
 import { cloudinaryService } from "@/services/cloudinary";
+
+async function requireCategory(id: string, session: ClientSession) {
+  if (!(await lockCategoryForReference(id, session))) {
+    throw new HttpError(
+      status.BAD_REQUEST,
+      "Category with the provided ID does not exist",
+      null,
+    );
+  }
+}
 
 const createTodo: RequestHandler<
   {},
@@ -30,18 +42,24 @@ const createTodo: RequestHandler<
     const { title, content, imageUrl, dueDate, categoryId } = req.body;
     const userId = tokenHelper.parseTokenFromRequestHeader(req).userId;
 
-    const newTodo = await TodoModel.create({
-      title,
-      content: content ?? null,
-      imageUrl,
-      dueDate: dueDate ?? null,
-      categoryId: categoryId ? new ObjectId(categoryId) : null,
-      creatorId: new ObjectId(userId),
-    });
+    const newTodo = await mongoose.connection.transaction(async (session) => {
+      if (!(await lockUserForReference(userId, session))) {
+        throw new HttpError(status.UNAUTHORIZED, "Invalid token", null);
+      }
+      if (categoryId) await requireCategory(categoryId, session);
 
-    if (categoryId) {
-      await newTodo.populate(FORM_FIELDS.CATEGORY_ID);
-    }
+      const todo = new TodoModel({
+        title,
+        content: content ?? null,
+        imageUrl,
+        dueDate: dueDate ?? null,
+        categoryId: categoryId ? new ObjectId(categoryId) : null,
+        creatorId: new ObjectId(userId),
+      });
+      await todo.save({ session });
+      if (categoryId) await todo.populate(FORM_FIELDS.CATEGORY_ID);
+      return todo;
+    });
 
     const populatedCategory = newTodo.categoryId as any;
 
@@ -245,75 +263,42 @@ const editTodo: RequestHandler<
     const todoId = req.params.id;
     const { title, content, imageUrl, dueDate, categoryId } = req.body;
 
-    if (categoryId) {
-      const categoryExists = await CategoryModel.findById(categoryId);
-      if (!categoryExists) {
-        const returnError = new HttpError(
-          status.BAD_REQUEST,
-          "Category with the provided ID does not exist",
-          null,
-        );
-        return next(errorHelper.createServerError(returnError));
-      }
-    }
+    const { updatedTodo, oldImageUrl } = await mongoose.connection.transaction(
+      async (session) => {
+        if (categoryId) await requireCategory(categoryId, session);
 
-    const updatedTodo = await TodoModel.findById(todoId);
-
-    if (!updatedTodo) {
-      const returnError = new HttpError(
-        status.NOT_FOUND,
-        "Todo not found",
-        null,
-      );
-      return next(errorHelper.createServerError(returnError));
-    }
-
-    if (updatedTodo.creatorId.toString() !== userId) {
-      const returnError = new HttpError(
-        status.FORBIDDEN,
-        "You do not have permission to edit this todo",
-        null,
-      );
-      return next(errorHelper.createServerError(returnError));
-    }
-
-    if (title !== undefined) updatedTodo.title = title;
-    if (content !== undefined) updatedTodo.content = content;
-    if (imageUrl) {
-      if (imageUrl !== updatedTodo.imageUrl) {
-        const oldImageUrl = updatedTodo.imageUrl;
-        updatedTodo.imageUrl = imageUrl;
-        if (oldImageUrl) {
-          // delete in background
-          cloudinaryService
-            .deleteImage(oldImageUrl)
-            .then((result) => {
-              console.log(
-                "\b --> todo.controller.ts:288 --> editTodo --> result:",
-                result,
-              );
-            })
-            .catch((err) => {
-              console.error(
-                "\b --> todo.controller.ts:290 --> editTodo --> error:",
-                err,
-              );
-            });
+        const todo = await TodoModel.findById(todoId).session(session);
+        if (!todo) {
+          throw new HttpError(status.NOT_FOUND, "Todo not found", null);
         }
-      }
-    } else {
-      updatedTodo.imageUrl = null;
-    }
-    if (dueDate !== undefined) updatedTodo.dueDate = dueDate;
-    if (categoryId !== undefined) {
-      updatedTodo.categoryId =
-        categoryId === null ? null : new ObjectId(categoryId);
-    }
+        if (todo.creatorId.toString() !== userId) {
+          throw new HttpError(
+            status.FORBIDDEN,
+            "You do not have permission to edit this todo",
+            null,
+          );
+        }
 
-    await updatedTodo.save();
+        const oldImageUrl = todo.imageUrl;
+        if (title !== undefined) todo.title = title;
+        if (content !== undefined) todo.content = content;
+        todo.imageUrl = imageUrl || null;
+        if (dueDate !== undefined) todo.dueDate = dueDate;
+        if (categoryId !== undefined) {
+          todo.categoryId =
+            categoryId === null ? null : new ObjectId(categoryId);
+        }
 
-    if (updatedTodo.categoryId) {
-      await updatedTodo.populate(FORM_FIELDS.CATEGORY_ID);
+        await todo.save({ session });
+        if (todo.categoryId) await todo.populate(FORM_FIELDS.CATEGORY_ID);
+        return { updatedTodo: todo, oldImageUrl };
+      },
+    );
+
+    if (oldImageUrl && imageUrl && oldImageUrl !== imageUrl) {
+      cloudinaryService.deleteImage(oldImageUrl).catch((error) => {
+        console.error("Failed to delete the previous todo image:", error);
+      });
     }
 
     const populatedCategory = updatedTodo.categoryId as any;

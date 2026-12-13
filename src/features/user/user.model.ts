@@ -1,4 +1,4 @@
-import { model, Schema } from "mongoose";
+import { model, Schema, type ClientSession } from "mongoose";
 import { SCHEMA_NAME } from "@/constants/schema-name";
 
 const UserSchema = new Schema({
@@ -38,3 +38,12 @@ UserSchema.index(
 );
 
 export const UserModel = model(SCHEMA_NAME.USER, UserSchema);
+
+export function lockUserForReference(userId: string, session: ClientSession) {
+  // A write on the parent conflicts with account deletion before a child can be inserted.
+  return UserModel.findOneAndUpdate(
+    { _id: userId },
+    { $inc: { __v: 1 } },
+    { session },
+  );
+}

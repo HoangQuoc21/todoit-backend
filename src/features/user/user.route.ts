@@ -228,7 +228,8 @@ userRouter.put(
  * @openapi
  * /user:
  *   delete:
- *     summary: Delete the current user
+ *     summary: Delete the current account and its private data
+ *     description: Public categories are transferred to the system owner.
  *     tags: [User]
  *     security:
  *       - bearerAuth: []
@@ -254,8 +255,6 @@ userRouter.put(
  *                   nullable: true
  *       401:
  *         description: Unauthorized
- *       404:
- *         description: User not found
  */
 userRouter.delete(
   "/",

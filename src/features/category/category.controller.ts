@@ -8,7 +8,9 @@ import {
 import { status } from "http-status";
 import { errorHelper, tokenHelper } from "@/helpers";
 import { PAGINATION } from "@/constants";
-import { CategoryModel } from "./category.model";
+import mongoose from "mongoose";
+import { CategoryModel, lockCategoryForReference } from "./category.model";
+import { lockUserForReference } from "../user/user.model";
 import { ObjectId } from "mongodb";
 import { TodoModel } from "../todo";
 
@@ -106,21 +108,33 @@ const createCategory: RequestHandler<
   const creatorId = tokenHelper.parseTokenFromRequestHeader(req).userId;
 
   try {
-    const findingName = name.trim().toLowerCase();
-    const existedCategory = await CategoryModel.findOne({
-      name: { $regex: new RegExp(`^${findingName}$`, "i") },
-      creatorId: new ObjectId(creatorId),
-    });
-    if (existedCategory) {
-      throw new HttpError(status.BAD_REQUEST, "Category already exists", null);
-    }
+    const newCategory = await mongoose.connection.transaction(
+      async (session) => {
+        if (!(await lockUserForReference(creatorId, session))) {
+          throw new HttpError(status.UNAUTHORIZED, "Invalid token", null);
+        }
 
-    const newCategory = new CategoryModel({
-      name,
-      isPublic,
-      creatorId: new ObjectId(creatorId),
-    });
-    await newCategory.save();
+        const findingName = name.trim().toLowerCase();
+        const existedCategory = await CategoryModel.findOne({
+          name: { $regex: new RegExp(`^${findingName}$`, "i") },
+          creatorId: new ObjectId(creatorId),
+        }).session(session);
+        if (existedCategory) {
+          throw new HttpError(
+            status.BAD_REQUEST,
+            "Category already exists",
+            null,
+          );
+        }
+
+        const category = new CategoryModel({
+          name,
+          isPublic,
+          creatorId: new ObjectId(creatorId),
+        });
+        return category.save({ session });
+      },
+    );
 
     const response: ApiResponse<Category> = {
       success: true,
@@ -152,25 +166,21 @@ const editCategory: RequestHandler<
   const userId = tokenHelper.parseTokenFromRequestHeader(req).userId;
 
   try {
-    const category = await CategoryModel.findById(id);
-
+    const category = await CategoryModel.findOneAndUpdate(
+      { _id: id, creatorId: userId },
+      { $set: { name, isPublic } },
+      { returnDocument: "after", runValidators: true },
+    );
     if (!category) {
-      const error = new HttpError(status.NOT_FOUND, "Category not found", null);
-      throw error;
-    }
-
-    if (category.creatorId.toString() !== userId) {
-      const error = new HttpError(
+      if (!(await CategoryModel.exists({ _id: id }))) {
+        throw new HttpError(status.NOT_FOUND, "Category not found", null);
+      }
+      throw new HttpError(
         status.FORBIDDEN,
         "You do not have permission to edit this category",
         null,
       );
-      throw error;
     }
-
-    category.name = name;
-    category.isPublic = isPublic;
-    await category.save();
 
     const response: ApiResponse<Category> = {
       success: true,
@@ -201,35 +211,28 @@ const deleteCategory: RequestHandler<{ id: string }> = async (
   const userId = tokenHelper.parseTokenFromRequestHeader(req).userId;
 
   try {
-    const deletingCategory = await CategoryModel.findById(id);
+    await mongoose.connection.transaction(async (session) => {
+      const category = await lockCategoryForReference(id, session);
+      if (!category) {
+        throw new HttpError(status.NOT_FOUND, "Category not found", null);
+      }
+      if (category.creatorId.toString() !== userId) {
+        throw new HttpError(
+          status.FORBIDDEN,
+          "You do not have permission to delete this category",
+          null,
+        );
+      }
+      if (await TodoModel.exists({ categoryId: id }).session(session)) {
+        throw new HttpError(
+          status.BAD_REQUEST,
+          "Cannot delete category that is being used by todos",
+          null,
+        );
+      }
 
-    if (!deletingCategory) {
-      const error = new HttpError(status.NOT_FOUND, "Category not found", null);
-      throw error;
-    }
-
-    if (deletingCategory.creatorId.toString() !== userId) {
-      const error = new HttpError(
-        status.FORBIDDEN,
-        "You do not have permission to delete this category",
-        null,
-      );
-      throw error;
-    }
-
-    const todosUsingCategory = await TodoModel.find({
-      categoryId: new ObjectId(id),
-    }).limit(1);
-    if (todosUsingCategory.length > 0) {
-      const error = new HttpError(
-        status.BAD_REQUEST,
-        "Cannot delete category that is being used by todos",
-        null,
-      );
-      throw error;
-    }
-
-    await CategoryModel.findByIdAndDelete(id);
+      await category.deleteOne({ session });
+    });
 
     const response: ApiResponse = {
       success: true,

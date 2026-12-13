@@ -23,7 +23,7 @@ cloudinaryService.config();
 
 const BE_PORT = process.env.BE_PORT;
 const MONGO_HOST = process.env.MONGO_HOST || "127.0.0.1";
-const MONGODB_URI = `mongodb://${MONGO_HOST}:27017`;
+const MONGODB_URI = `mongodb://${MONGO_HOST}:27017/?replicaSet=rs0&directConnection=true`;
 const DATABASE_NAME = process.env.MONGO_INITDB_DATABASE;
 
 const app = express();

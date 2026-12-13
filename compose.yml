@@ -31,8 +31,8 @@ services:
       # Binding to 127.0.0.1 restricts access to the local machine / reverse proxy only (security best practice).
       - "127.0.0.1:${BE_PORT}:${BE_PORT}" # Getting the actual exposed port from .env file
     depends_on:
-      mongodb:
-        condition: service_healthy
+      mongodb-init:
+        condition: service_completed_successfully
     deploy:
       resources:
         limits:
@@ -45,6 +45,7 @@ services:
   mongodb:
     # Pin a specific major version to avoid unexpected breaking changes from :latest
     image: mongo:7.0
+    entrypoint: ["bash", "/opt/todoit/mongo-entrypoint.sh"]
 
     # Automatically restart on failure or system reboot, unless explicitly stopped by docker compose down
     restart: unless-stopped
@@ -67,27 +68,30 @@ services:
     volumes:
       # Persistent named volume storing the actual MongoDB database files
       - mongo_data:/data/db
+      - mongo_keys:/data/configdb
+      - ./docker/mongo-entrypoint.sh:/opt/todoit/mongo-entrypoint.sh:ro
 
       # Mount optional init scripts (.js / .sh). Runs only ONCE on first container creation (when /data/db is empty).
       # Mount as read-only (:ro) for security. Comment this out or leave folder empty if no init scripts are needed.
       - ./docker-entrypoint-initdb.d:/docker-entrypoint-initdb.d:ro
 
-    # Healthcheck allows dependent services (e.g. backend apps) to wait until MongoDB is truly ready
-    healthcheck:
-      test: [
-          "CMD-SHELL",
-          # Uses mongosh (MongoDB 6+) to ping the admin database and check server responsiveness
-          "mongosh --quiet --eval 'db.adminCommand({ ping: 1 })' || exit 1",
-        ]
-      interval: 10s # Run healthcheck every 10 seconds
-      timeout: 5s # Fail check if it takes longer than 5 seconds
-      retries: 5 # Number of consecutive failures before marking container unhealthy
-      start_period: 15s # Grace period for MongoDB to finish boot/init before health checks count
+  mongodb-init:
+    image: mongo:7.0
+    depends_on:
+      mongodb:
+        condition: service_started
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:?Variable MONGO_INITDB_ROOT_USERNAME is missing or empty in .env}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:?Variable MONGO_INITDB_ROOT_PASSWORD is missing or empty in .env}
+    volumes:
+      - ./docker/mongo-init.sh:/opt/todoit/mongo-init.sh:ro
+    entrypoint: ["bash", "/opt/todoit/mongo-init.sh"]
 
 volumes:
   # Local persistent volume definition scoped automatically by Docker Compose project name
   mongo_data:
     driver: local
+  mongo_keys:
 
 # The commented out section below is an example of how to define a PostgreSQL
 # database that your application can use. `depends_on` tells Docker Compose to

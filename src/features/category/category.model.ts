@@ -1,4 +1,4 @@
-import { model, Schema } from "mongoose";
+import { model, Schema, type ClientSession } from "mongoose";
 import { SCHEMA_NAME } from "@/constants";
 
 const CategorySchema = new Schema({
@@ -18,3 +18,11 @@ const CategorySchema = new Schema({
 });
 
 export const CategoryModel = model(SCHEMA_NAME.CATEGORY, CategorySchema);
+
+export function lockCategoryForReference(id: string, session: ClientSession) {
+  return CategoryModel.findOneAndUpdate(
+    { _id: id },
+    { $inc: { __v: 1 } },
+    { session },
+  );
+}

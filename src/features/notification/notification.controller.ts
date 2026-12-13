@@ -10,7 +10,8 @@ import { status } from "http-status";
 import { errorHelper, tokenHelper } from "@/helpers";
 import { PAGINATION } from "@/constants";
 import { NotificationModel } from "./notification.model";
-import { UserModel } from "../user";
+import mongoose from "mongoose";
+import { lockUserForReference } from "../user/user.model";
 import { pushNotificationService } from "@/services";
 
 const createNotification: RequestHandler<
@@ -22,25 +23,27 @@ const createNotification: RequestHandler<
 
   try {
     const { userId, title, content } = req.body;
-    const user = await UserModel.findById(userId);
+    const { newNotification, pushToken } =
+      await mongoose.connection.transaction(async (session) => {
+        const user = await lockUserForReference(userId, session);
+        if (!user) {
+          throw new HttpError(status.BAD_REQUEST, "User not found", null);
+        }
 
-    if (!user) {
-      throw new HttpError(status.BAD_REQUEST, "User not found", null);
-    }
+        const newNotification = new NotificationModel({
+          userId: user._id,
+          title,
+          content: content ?? null,
+        });
+        await newNotification.save({ session });
+        return { newNotification, pushToken: user.pushToken };
+      });
 
     const pushResult = await pushNotificationService.sendExpoPushNotification({
-      pushToken: user.pushToken,
+      pushToken,
       title,
       body: content,
     });
-
-    const newNotification = new NotificationModel({
-      userId: new ObjectId(userId),
-      title,
-      content: content ?? null,
-    });
-
-    await newNotification.save();
 
     const response: ApiResponse<Notification> = {
       success: true,

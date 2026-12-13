@@ -43,6 +43,35 @@ export const cloudinaryService = {
     }
     return _parser;
   },
+  getManagedImageId: (url: string) => {
+    const parsed = URL.parse(url);
+    const cloud = process.env.CLOUDINARY_CLOUD_NAME;
+    const folder = process.env.CLOUDINARY_FOLDER_NAME;
+    if (
+      !parsed ||
+      parsed.protocol !== "https:" ||
+      parsed.host !== "res.cloudinary.com" ||
+      !cloud ||
+      !folder
+    ) {
+      return null;
+    }
+
+    const [urlCloud, resourceType, deliveryType, version] = parsed.pathname
+      .slice(1)
+      .split("/");
+    if (
+      urlCloud !== cloud ||
+      resourceType !== "image" ||
+      deliveryType !== "upload" ||
+      !/^v\d+$/.test(version ?? "")
+    ) {
+      return null;
+    }
+
+    const publicId = extractPublicId(parsed.href);
+    return publicId.startsWith(folder + "/") ? publicId : null;
+  },
   deleteImage: async (url: string): Promise<ThirdPartyResponse> => {
     try {
       const publicId = extractPublicId(url);

@@ -98,9 +98,10 @@ bun install
 ### 4. Run the Application
 
 #### Recommended Local Dev Workflow (Fast iteration)
-1. Start MongoDB via Docker in the background:
+1. Start the single-node MongoDB replica set and wait for initialization:
    ```bash
-   docker compose up mongodb -d
+   docker compose up -d mongodb-init
+   docker compose wait mongodb-init
    ```
 2. Start the backend in development mode with hot-reloading:
    ```bash
@@ -113,8 +114,9 @@ Run both backend and database containers:
 docker compose up -d --build
 ```
 
-```bash
-bun dev
-```
+MongoDB stores its data and replica set key in named volumes. On a fresh
+setup, the bundled init script seeds the public categories. The backend
+container waits for the replica set to elect its primary before starting.
 
-Once started, the backend server will run at `http://localhost:3000` (or your configured `PORT`), and the interactive documentation will be available at `http://localhost:3000/api-docs`.
+The backend listens on `BE_PORT`, and the interactive API documentation is
+available at `/api-docs`.

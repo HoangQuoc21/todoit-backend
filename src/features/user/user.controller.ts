@@ -1,5 +1,6 @@
 import type { RequestHandler } from "express";
 import { status } from "http-status";
+import { deleteAccount } from "./delete-account";
 import { UserModel } from "./user.model";
 import { emailInUseError, isDuplicateEmailError } from "./user-email";
 import { type ApiResponse, HttpError, type User } from "@/types";
@@ -113,35 +114,9 @@ const deleteUser: RequestHandler = async (req, res, next) => {
   if (errorHelper.handleValidationError(req, next)) return;
 
   try {
-    const userId = tokenHelper.parseTokenFromRequestHeader(req).userId;
-    const user = await UserModel.findById(userId);
-    if (!user) {
-      const error = new HttpError(
-        status.NOT_FOUND,
-        "A user with this ID could not be found",
-        null,
-      );
-      throw error;
-    }
-
-    if (user.imageUrl) {
-      cloudinaryService
-        .deleteImage(user.imageUrl)
-        .then((result) => {
-          console.log(
-            "\b --> user.controller.ts:111 --> deleteUser --> result:",
-            result,
-          );
-        })
-        .catch((err) => {
-          console.error(
-            "\b --> user.controller.ts:113 --> deleteUser --> error:",
-            err,
-          );
-        });
-    }
-
-    await UserModel.findByIdAndDelete(userId);
+    const { userId } = tokenHelper.parseTokenFromRequestHeader(req);
+    const accessToken = tokenHelper.getTokenFromRequestHeader(req);
+    await deleteAccount(userId, accessToken);
 
     const response: ApiResponse = {
       success: true,
